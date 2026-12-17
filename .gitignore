@@ -1,0 +1,30 @@
+# Byte-compiled / Python cache
+__pycache__/
+*.py[cod]
+*.pyc
+*$py.class
+*.so
+
+# Virtual environments & secrets
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Testing & tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE / OS / temp artifacts
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.tmp
+*.log

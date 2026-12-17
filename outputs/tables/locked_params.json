@@ -1,0 +1,61 @@
+{
+  "clahe": {
+    "clip_limit": 1.5,
+    "tile_grid_size": [
+      8,
+      8
+    ]
+  },
+  "gamma": {
+    "gamma": 0.55
+  },
+  "unsharp": {
+    "sigma": 0.8,
+    "amount": 0.6
+  },
+  "wiener": {
+    "blur_type": "motion",
+    "length": 5,
+    "angle": 0.0,
+    "sigma": 1.5,
+    "K": 0.02
+  },
+  "gaussian": {
+    "kernel_size": 5,
+    "sigma": 1.0
+  },
+  "median": {
+    "kernel_size": 5
+  },
+  "clahe_unsharp": {
+    "clip_limit": 1.5,
+    "tile_grid_size": [
+      8,
+      8
+    ],
+    "sigma": 1.0,
+    "amount": 0.6
+  },
+  "wiener_clahe": {
+    "blur_type": "motion",
+    "length": 5,
+    "angle": 0.0,
+    "sigma": 1.5,
+    "K": 0.02,
+    "clip_limit": 1.5,
+    "tile_grid_size": [
+      8,
+      8
+    ]
+  },
+  "median_clahe_unsharp": {
+    "median_kernel": 3,
+    "clip_limit": 1.5,
+    "tile_grid_size": [
+      8,
+      8
+    ],
+    "sigma": 1.0,
+    "amount": 0.6
+  }
+}
