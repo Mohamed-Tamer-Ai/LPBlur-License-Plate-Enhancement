@@ -115,6 +115,36 @@ flowchart LR
 | **المركز #2 في <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr">Option A</bdi>)** | <bdi dir="ltr"><code>Gamma Correction</code></bdi> (<bdi dir="ltr"><code>gamma = 0.55</code></bdi>) | <bdi dir="ltr"><code>char_sim = 0.0933</code></bdi> | يضاعف التطابق التام (<bdi dir="ltr"><code>0.50% &rarr; 1.01%</code></bdi>) رغم هبوط <bdi dir="ltr"><code>PSNR</code></bdi> إلى <bdi dir="ltr"><code>14.30 dB</code></bdi> |
 | **أنماط الفشل الصريحة** | <bdi dir="ltr"><code>Histogram Equalization</code></bdi> &amp; <bdi dir="ltr"><code>Wiener</code></bdi> | <bdi dir="ltr"><code>11.3577 dB</code></bdi> / <bdi dir="ltr"><code>0.1708 raw</code></bdi> | تشبع خلفيات <bdi dir="ltr"><code>CDF</code></bdi> (<bdi dir="ltr"><code>0.34%</code></bdi> تطابق) مقابل رنين <bdi dir="ltr"><code>PSF</code></bdi> أفقي في <bdi dir="ltr"><code>Wiener</code></bdi> |
 
+### 📈 تحليل <bdi dir="ltr">CER / CRR</bdi> وارتباط <bdi dir="ltr">PSNR / SSIM</bdi> بالـ <bdi dir="ltr">OCR</bdi> (<bdi dir="ltr">Bonus Supplementary Analysis</bdi>)
+
+- **معدلات الخطأ والتعرف على الحروف ([<bdi dir="ltr"><code>outputs/tables/ocr_cer_crr_supplementary.csv</code></bdi>](outputs/tables/ocr_cer_crr_supplementary.csv)):** يتصدر <bdi dir="ltr"><code>Gaussian Filtering</code></bdi> التقييم المعتمد العام (<bdi dir="ltr"><code>CER_acc = 0.9011 / CRR_acc = 0.0989</code></bdi>)، ويتصدر <bdi dir="ltr"><code>CLAHE</code></bdi> الإشارة الخام (<bdi dir="ltr"><code>CER_raw = 0.8089 / CRR_raw = 0.1911</code></bdi>)، بينما يتصدر <bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> شريحة <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>CER_acc = 0.9009 / CRR_acc = 0.0991</code></bdi>).
+- **تحليل الارتباط الإحصائي ([<bdi dir="ltr"><code>outputs/tables/psnr_ssim_ocr_correlation.csv</code></bdi>](outputs/tables/psnr_ssim_ocr_correlation.csv)):** يظهر ارتباط طردي قوي ودال إحصائياً في <bdi dir="ltr"><code>bright_glare</code></bdi> (<bdi dir="ltr"><code>PSNR/SSIM vs CRR_raw: ρ = +0.8091, p = 0.0026</code></bdi>)، مقابل ارتباط سلبي ومنفصل في <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>PSNR vs detected: r = -0.4038, ρ = -0.5227</code></bdi>؛ مثال <bdi dir="ltr"><code>grab3345.jpg</code></bdi>: هبوط <bdi dir="ltr"><code>-23.61 dB</code></bdi> مع قفزة <bdi dir="ltr"><code>CRR_acc</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى <bdi dir="ltr"><code>0.57</code></bdi>).
+
+</div>
+
+<details dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; border: 1px solid rgba(128, 128, 128, 0.25); border-radius: 8px; padding: 12px 18px; margin: 12px 0;">
+<summary><strong>✅ ملخص مطابقة معايير التقييم (<bdi dir="ltr">Rubric Alignment: Core 100 + Bonus 10 Marks</bdi> — اضغط للفتح)</strong></summary>
+
+| المعيار (<bdi dir="ltr">Criterion</bdi>) | الدرجة | الدليل والملفات المطابقة (<bdi dir="ltr">Evidence Paths</bdi>) |
+| :--- | :---: | :--- |
+| <bdi dir="ltr">1. Dataset Preparation</bdi> | <bdi dir="ltr">4</bdi> | [<bdi dir="ltr"><code>scripts/01_prepare_and_analyze_dataset.py</code></bdi>](scripts/01_prepare_and_analyze_dataset.py)، [<bdi dir="ltr"><code>outputs/tables/dataset_summary.csv</code></bdi>](outputs/tables/dataset_summary.csv) |
+| <bdi dir="ltr">2. Image Preprocessing</bdi> | <bdi dir="ltr">12</bdi> | [<bdi dir="ltr"><code>src/data_loader.py</code></bdi>](src/data_loader.py) (<bdi dir="ltr"><code>ITU-R BT.601</code></bdi>)، [<bdi dir="ltr"><code>01_dataset_distributions.png</code></bdi>](outputs/figures/01_dataset_distributions.png) |
+| <bdi dir="ltr">3. Enhancement Techniques</bdi> | <bdi dir="ltr">20*</bdi> | [<bdi dir="ltr"><code>src/enhancement.py</code></bdi>](src/enhancement.py) (6 كلاسيكية + 3 هجينة)، معادلات كاملة في [<bdi dir="ltr"><code>docs/final_report.md</code></bdi>](docs/final_report.md) |
+| <bdi dir="ltr">4. Experimental Design</bdi> | <bdi dir="ltr">12</bdi> | تقسيم معزول <bdi dir="ltr"><code>150 / 600</code></bdi>، [<bdi dir="ltr"><code>scripts/02_tune_parameters.py</code></bdi>](scripts/02_tune_parameters.py)، [<bdi dir="ltr"><code>config.py</code></bdi>](config.py) |
+| <bdi dir="ltr">5. Quantitative Evaluation</bdi> | <bdi dir="ltr">15*</bdi> | [<bdi dir="ltr"><code>src/metrics.py</code></bdi>](src/metrics.py)، [<bdi dir="ltr"><code>overall_metrics.csv</code></bdi>](outputs/tables/overall_metrics.csv)، [<bdi dir="ltr"><code>metrics_by_condition.csv</code></bdi>](outputs/tables/metrics_by_condition.csv) |
+| <bdi dir="ltr">6. Visual Comparison</bdi> | <bdi dir="ltr">10</bdi> | <bdi dir="ltr"><code>12</code></bdi> لوحة في <bdi dir="ltr"><code>outputs/figures/03_visual_*.png</code></bdi> + جدول التصنيف الثلاثي في [<bdi dir="ltr"><code>docs/final_report.md</code></bdi>](docs/final_report.md) |
+| <bdi dir="ltr">7. Discussion &amp; Analysis</bdi> | <bdi dir="ltr">10*</bdi> | [<bdi dir="ltr"><code>docs/discussion_advantages_limitations.md</code></bdi>](docs/discussion_advantages_limitations.md) |
+| <bdi dir="ltr">8. Code Quality</bdi> | <bdi dir="ltr">5</bdi> | حزمة معيارية [<bdi dir="ltr"><code>src/</code></bdi>](src/) + [<bdi dir="ltr"><code>scripts/01..05</code></bdi>](scripts/) + [<bdi dir="ltr"><code>notebooks/LPBlur_Enhancement_Project.ipynb</code></bdi>](notebooks/LPBlur_Enhancement_Project.ipynb) |
+| <bdi dir="ltr">9. Technical Report</bdi> | <bdi dir="ltr">7</bdi> | [<bdi dir="ltr"><code>docs/final_report.md</code></bdi>](docs/final_report.md) (بكل الأقسام والمعادلات والمراجع) |
+| <bdi dir="ltr">10. Presentation &amp; Demo</bdi> | <bdi dir="ltr">5</bdi> | [<bdi dir="ltr"><code>docs/presentation_outline.md</code></bdi>](docs/presentation_outline.md) (<bdi dir="ltr"><code>13</code></bdi> شريحة تتضمن <bdi dir="ltr">Q&amp;A</bdi>) |
+| **<bdi dir="ltr">Bonus 1: OCR Integration</bdi>** | **<bdi dir="ltr">4</bdi>** | [<bdi dir="ltr"><code>scripts/04_ocr_evaluation.py</code></bdi>](scripts/04_ocr_evaluation.py) (<bdi dir="ltr"><code>RapidOCR</code></bdi>، <bdi dir="ltr"><code>593 / 600</code></bdi>) |
+| **<bdi dir="ltr">Bonus 2: CRR / CER</bdi>** | **<bdi dir="ltr">3</bdi>** | [<bdi dir="ltr"><code>scripts/05_rubric_cer_crr_correlation.py</code></bdi>](scripts/05_rubric_cer_crr_correlation.py)، [<bdi dir="ltr"><code>ocr_cer_crr_supplementary.csv</code></bdi>](outputs/tables/ocr_cer_crr_supplementary.csv) |
+| **<bdi dir="ltr">Bonus 3: PSNR/SSIM vs OCR</bdi>** | **<bdi dir="ltr">3</bdi>** | [<bdi dir="ltr"><code>psnr_ssim_ocr_correlation.csv</code></bdi>](outputs/tables/psnr_ssim_ocr_correlation.csv)، وجدول 9 في [<bdi dir="ltr"><code>docs/final_report.md</code></bdi>](docs/final_report.md) |
+
+</details>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
+
 ### 🖼️ المعاينة البصرية للمؤشرات (<bdi dir="ltr">Visual Previews</bdi>)
 
 - **ملخص مقاييس الجودة (<bdi dir="ltr"><code>PSNR / SSIM / MSE</code></bdi>):** [<bdi dir="ltr"><code>outputs/figures/03_metrics_summary_chart.png</code></bdi>](outputs/figures/03_metrics_summary_chart.png)
@@ -191,18 +221,19 @@ Image Processing Final Project/
 │   ├── 01_prepare_and_analyze_dataset.py   # Full index & stratified splits (150 tuning / 600 test)
 │   ├── 02_tune_parameters.py               # 81-config sweep strictly on tuning_split.csv
 │   ├── 03_run_evaluation.py                # One-shot full-reference evaluation on test_split.csv
-│   └── 04_ocr_evaluation.py                # RapidOCR readability evaluation (593 / 600 valid)
+│   ├── 04_ocr_evaluation.py                # RapidOCR readability evaluation (593 / 600 valid)
+│   └── 05_rubric_cer_crr_correlation.py    # Read-only CER/CRR & PSNR/SSIM-vs-OCR correlations
 ├── notebooks/
 │   └── LPBlur_Enhancement_Project.ipynb    # Executed bilingual notebook (RTL Arabic + English IP)
 ├── outputs/
 │   ├── manifests/                          # full_dataset_stats.csv, tuning_split.csv, test_split.csv
-│   ├── tables/                             # dataset_summary.csv, locked_params.json, metrics & OCR CSVs
+│   ├── tables/                             # dataset_summary.csv, locked_params.json, metrics, OCR & CER/CRR/corr CSVs
 │   ├── figures/                            # 01_*.png, 03_*.png (12 plates), 04_ocr_comparison.png
 │   └── enhanced_samples/                   # Individual enhanced plate outputs for 12 samples
 └── docs/
     ├── final_report.md                     # Structured academic project report (RTL Arabic)
     ├── discussion_advantages_limitations.md# Technical trade-offs & Low-Light PSNR Paradox (RTL Arabic)
-    └── presentation_outline.md             # 12-slide presentation defense outline (RTL Arabic)
+    └── presentation_outline.md             # 13-slide presentation defense outline (with Q&A)
 ```
 
 </div>
@@ -225,6 +256,9 @@ pip install rapidocr-onnxruntime
 
 # Optional: verify OCR evaluation cleanly without touching tuning/test metrics
 python scripts/04_ocr_evaluation.py
+
+# Supplementary read-only CER/CRR & PSNR/SSIM-vs-OCR correlation tables
+python scripts/05_rubric_cer_crr_correlation.py
 ```
 
 </div>
@@ -242,7 +276,7 @@ python scripts/04_ocr_evaluation.py
 - 📓 **النوتبوك التنفيذي الكامل:** [<bdi dir="ltr"><code>notebooks/LPBlur_Enhancement_Project.ipynb</code></bdi>](notebooks/LPBlur_Enhancement_Project.ipynb)
 - 📄 **التقرير الأكاديمي النهائي:** [<bdi dir="ltr"><code>docs/final_report.md</code></bdi>](docs/final_report.md)
 - 🔍 **المناقشة التحليلية للمزايا والعيوب:** [<bdi dir="ltr"><code>docs/discussion_advantages_limitations.md</code></bdi>](docs/discussion_advantages_limitations.md)
-- 🎤 **مخطط العرض التقديمي (<bdi dir="ltr">12</bdi> شريحة):** [<bdi dir="ltr"><code>docs/presentation_outline.md</code></bdi>](docs/presentation_outline.md)
+- 🎤 **مخطط العرض التقديمي (<bdi dir="ltr">13</bdi> شريحة تتضمن <bdi dir="ltr">Q&amp;A</bdi>):** [<bdi dir="ltr"><code>docs/presentation_outline.md</code></bdi>](docs/presentation_outline.md)
 
 ---
 

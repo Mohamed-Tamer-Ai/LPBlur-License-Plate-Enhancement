@@ -40,9 +40,15 @@
 
 ---
 
-## 1. صياغة المشكلة والقيود الهندسية (<bdi dir="ltr">Problem Formulation &amp; Project Constraints</bdi>)
+## 1. المقدمة وصياغة المشكلة والقيود الهندسية (<bdi dir="ltr">Introduction, Problem Definition &amp; Constraints</bdi>)
 
-تعتمد أنظمة التعرف الآلي على لوحات السيارات (<bdi dir="ltr">ALPR</bdi>) على وضوح حدود الحروف، والتباين الحاد بين الحرف والخلفية، وانخفاض الضوضاء، إلا أن الصور المرورية الميدانية غالباً ما تتدهور بفعل تشوش الحركة والإضاءة القاسية. ووفق متطلبات المشروع، تم الالتزام بخمسة ضوابط هندسية صارمة:
+### 1.1 المقدمة (<bdi dir="ltr">Introduction</bdi>)
+
+تُعدّ أنظمة التعرف الآلي على لوحات السيارات (<bdi dir="ltr">ALPR</bdi>) ركيزةً أساسية في تطبيقات المرور الذكية، وإدارة المواقف، والأمن الحضري، وتحصيل الرسوم الإلكترونية. غير أن الصور الملتقطة في البيئات الميدانية الفعلية نادراً ما تكون مثالية؛ فهي تعاني من تشوش الحركة (<bdi dir="ltr">Motion Blur</bdi>) الناتج عن سرعة المركبة وزمن التعريض، ومن انخفاض الإضاءة الليلية، والوهج غير المتجانس، وضوضاء المستشعر والضغط (<bdi dir="ltr">JPEG Artifacts</bdi>). يدرس هذا المشروع بصورة منهجية قدرة خوارزميات معالجة الصور الكلاسيكية (في مجالات الشدة والمكان والتردد) والمسارات الهجينة متعددة المراحل على استعادة بنية الحروف ومقروئيتها على داتاسيت <bdi dir="ltr"><strong>LPBlur</strong></bdi> الواقعية دون الاعتماد على نماذج تعلّم عميق ثقيلة.
+
+### 1.2 صياغة المشكلة والقيود الهندسية (<bdi dir="ltr">Problem Definition &amp; Project Constraints</bdi>)
+
+تهدف المسألة إلى إيجاد تحويل رمادي قابل للتكرار <bdi dir="ltr"><code>T(·)</code></bdi> يعظّم وضوح الحروف وتباينها أمام الخلفية مع تقليص الضوضاء والتموّجات المصطنعة، وذلك وفق خمسة ضوابط هندسية صارمة:
 
 1. **المعالجة الرمادية الإلزامية (<bdi dir="ltr">Mandatory Grayscale Processing</bdi>):** تحويل الصور المشوشة والمراجع الحادة معاً قبل أي معالجة أو تقييم عبر دالة <bdi dir="ltr"><strong>ITU-R BT.601</strong></bdi> في [<bdi dir="ltr"><code>src/data_loader.py</code></bdi>](../src/data_loader.py):
 
@@ -105,7 +111,19 @@ $$s_k = \operatorname{round}\!\left(255 \sum_{j=0}^{k} \frac{n_j}{MN}\right)$$
 
 <div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
 
-2. **تعديل الهيستوجرام التكيفي محدود التباين (<bdi dir="ltr"><code>CLAHE</code></bdi>):** تعديل محلي على شبكة مربعات (<bdi dir="ltr"><code>tile_grid_size</code></bdi>) مع قص الذروات عند <bdi dir="ltr"><code>clip_limit</code></bdi> والاستيفاء الثنائي بين المربعات (<bdi dir="ltr">Section 3, Slide 37</bdi>).
+2. **تعديل الهيستوجرام التكيفي محدود التباين (<bdi dir="ltr"><code>CLAHE</code></bdi>):** تعديل محلي على شبكة مربعات (<bdi dir="ltr"><code>tile_grid_size = (8, 8)</code></bdi>) مع قص ذروات التكرارات عند <bdi dir="ltr"><code>clip_limit = 1.5</code></bdi> وإعادة توزيع الفائض بالتساوي قبل حساب <bdi dir="ltr">CDF</bdi> المحلي والاستيفاء الثنائي بين المربعات (<bdi dir="ltr">Section 3, Slide 37</bdi>):
+
+</div>
+
+<div dir="ltr" style="text-align: center; margin: 10px 0;">
+
+$$h'_t(k) = \min\!\left(h_t(k),\,\beta\right) + \frac{1}{L}\sum_{j=0}^{L-1}\max\!\left(0,\,h_t(j) - \beta\right), \qquad s_{t,k} = \operatorname{round}\!\left(255 \sum_{j=0}^{k} \frac{h'_t(j)}{N_t}\right)$$
+
+</div>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
+
+   حيث <bdi dir="ltr"><code>h_t(k)</code></bdi> تكرار المستوى <bdi dir="ltr"><code>k</code></bdi> داخل المربع <bdi dir="ltr"><code>t</code></bdi> البالغ عدده <bdi dir="ltr"><code>N_t</code></bdi> بكسل، و<bdi dir="ltr"><code>β</code></bdi> عتبة القص المقابلة لـ <bdi dir="ltr"><code>clip_limit</code></bdi>، و<bdi dir="ltr"><code>L = 256</code></bdi>؛ وتُدمج المخرجات بالاستيفاء الثنائي الخطي (<bdi dir="ltr">Bilinear Interpolation</bdi>) لتجنب حدود المربعات المرئية.
 3. **التحويل الأسي / جاما (<bdi dir="ltr"><code>Gamma Correction</code></bdi>):** تحويل بكسلي <bdi dir="ltr">LUT</bdi> بقيمة <bdi dir="ltr"><code>gamma &lt; 1</code></bdi> لتوسيع النطاق الداكن (<bdi dir="ltr">Section 3, Slide 20</bdi>):
 
 </div>
@@ -142,7 +160,31 @@ $$\hat{F}(u,v) = \frac{H^*(u,v)}{|H(u,v)|^2 + K}\,G(u,v)$$
 
 <div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
 
-6. **التنعيم المكاني (<bdi dir="ltr"><code>Gaussian Filtering</code></bdi> و<bdi dir="ltr"><code>Median Filtering</code></bdi>):** التفاف غاوسي متناظر مع <bdi dir="ltr"><code>BORDER_REPLICATE</code></bdi> وفلتر وسطي لاخطي عبر <bdi dir="ltr"><code>cv2.medianBlur</code></bdi> (<bdi dir="ltr">Section 4 &amp; 6; Book §3.2.2, §5.6.1</bdi>).
+6. **التنعيم المكاني (<bdi dir="ltr"><code>Gaussian Filtering</code></bdi> و<bdi dir="ltr"><code>Median Filtering</code></bdi>):** (<bdi dir="ltr">Section 4 &amp; 6; Book §3.2.2, §5.6.1</bdi>)
+   - **مرشح غاوس (<bdi dir="ltr"><code>Gaussian Filtering</code></bdi>):** التفاف خطي بنواة متناظرة مطبَّعة وحشو حدود متكرر (<bdi dir="ltr"><code>BORDER_REPLICATE</code></bdi>):
+
+</div>
+
+<div dir="ltr" style="text-align: center; margin: 10px 0;">
+
+$$G(x,y) = \frac{1}{2\pi\sigma^2}\exp\!\left(-\frac{x^2 + y^2}{2\sigma^2}\right), \qquad \hat{f}(x,y) = \sum_{u=-a}^{a}\sum_{v=-a}^{a}\tilde{G}(u,v)\,f(x-u,\,y-v)$$
+
+</div>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
+
+   حيث <bdi dir="ltr"><code>G̃(u,v)</code></bdi> النواة المطبّعة مجموعها <bdi dir="ltr"><code>1</code></bdi>، و<bdi dir="ltr"><code>a = (k - 1)/2</code></bdi> (مع <bdi dir="ltr"><code>k = 5, σ = 1.0</code></bdi>).
+   - **المرشح الوسطي (<bdi dir="ltr"><code>Median Filtering</code></bdi>):** مرشح رتبي لاخطي (<bdi dir="ltr"><code>cv2.medianBlur</code></bdi>) يستبدل كل بكسل بوسيط النافذة <bdi dir="ltr"><code>S_{xy}</code></bdi> لإخماد الضوضاء النبضية وتكسّر الضغط مع الحفاظ على الحواف (<bdi dir="ltr"><code>k = 5</code></bdi> منفرداً و<bdi dir="ltr"><code>k = 3</code></bdi> في المسار الهجين):
+
+</div>
+
+<div dir="ltr" style="text-align: center; margin: 10px 0;">
+
+$$\hat{f}(x,y) = \operatorname{median}_{(s,t)\in S_{xy}}\left\{f(s,t)\right\}$$
+
+</div>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
 7. **المسارات الهجينة (<bdi dir="ltr">Hybrid Pipelines</bdi>):**
    - **<bdi dir="ltr"><code>CLAHE + Unsharp</code></bdi>:** استعادة التباين المحلي يتبعها تحديد الحواف.
    - **<bdi dir="ltr"><code>Wiener + CLAHE</code></bdi>:** استعادة ترددية يتبعها تحسين تباين محلي.
@@ -182,7 +224,19 @@ $$\hat{F}(u,v) = \frac{H^*(u,v)}{|H(u,v)|^2 + K}\,G(u,v)$$
 
 ## 4. التقييم الكمي المرجعي على مجموعة الاختبار (<bdi dir="ltr"><code>test_split</code>, <code>n = 600</code></bdi>)
 
-قيّمت الخطوة الثالثة ([<bdi dir="ltr"><code>scripts/03_run_evaluation.py</code></bdi>](../scripts/03_run_evaluation.py)) جميع الطرق الإحدى عشرة لمرة واحدة على <bdi dir="ltr"><code>test_split.csv</code></bdi> (<bdi dir="ltr"><code>n = 600</code></bdi>). وتحقق التطابق التام في اختبارات الهوية لمقاييس <bdi dir="ltr">MSE</bdi> و<bdi dir="ltr">PSNR</bdi> و<bdi dir="ltr">SSIM</bdi> بنافذة غاوسية (<bdi dir="ltr"><code>σ = 1.5</code></bdi>، <bdi dir="ltr"><code>K1 = 0.01</code></bdi>، <bdi dir="ltr"><code>K2 = 0.03</code></bdi>، مع قص حواف <bdi dir="ltr"><code>5</code></bdi> بكسل) محققةً <bdi dir="ltr"><code>MSE = 0.0</code></bdi>، <bdi dir="ltr"><code>PSNR = 100.0</code></bdi>، و<bdi dir="ltr"><code>SSIM = 1.0</code></bdi>.
+قيّمت الخطوة الثالثة ([<bdi dir="ltr"><code>scripts/03_run_evaluation.py</code></bdi>](../scripts/03_run_evaluation.py)) جميع الطرق الإحدى عشرة لمرة واحدة على <bdi dir="ltr"><code>test_split.csv</code></bdi> (<bdi dir="ltr"><code>n = 600</code></bdi>). وتحقق التطابق التام في اختبارات الهوية لمقاييس <bdi dir="ltr">MSE</bdi> و<bdi dir="ltr">PSNR</bdi> و<bdi dir="ltr">SSIM</bdi> في [<bdi dir="ltr"><code>src/metrics.py</code></bdi>](../src/metrics.py) محققةً <bdi dir="ltr"><code>MSE = 0.0</code></bdi>، <bdi dir="ltr"><code>PSNR = 100.0</code></bdi>، و<bdi dir="ltr"><code>SSIM = 1.0</code></bdi> وفق الصياغات الرياضية المعتمدة (<bdi dir="ltr"><code>L_max = 255</code></bdi>، و<bdi dir="ltr"><code>C1 = (0.01×255)²</code></bdi>، و<bdi dir="ltr"><code>C2 = (0.03×255)²</code></bdi>، ونافذة غاوسية <bdi dir="ltr"><code>σ = 1.5</code></bdi> مع قص حدود <bdi dir="ltr"><code>pad = 5</code></bdi> بكسل):
+
+</div>
+
+<div dir="ltr" style="text-align: center; margin: 10px 0;">
+
+$$\text{MSE} = \frac{1}{MN}\sum_{x=0}^{M-1}\sum_{y=0}^{N-1}\left[f(x,y) - \hat{f}(x,y)\right]^2, \qquad \text{PSNR} = 10\log_{10}\!\left(\frac{L_{\max}^2}{\text{MSE}}\right)$$
+
+$$\text{SSIM}(f,\hat{f}) = \frac{(2\mu_f\mu_{\hat{f}} + C_1)(2\sigma_{f\hat{f}} + C_2)}{(\mu_f^2 + \mu_{\hat{f}}^2 + C_1)(\sigma_f^2 + \sigma_{\hat{f}}^2 + C_2)}$$
+
+</div>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
 
 ### جدول 3: الأداء المرجعي العام على الاختبار المعزول (<bdi dir="ltr"><code>overall_metrics.csv</code>, <code>n = 600</code></bdi>)
 
@@ -256,28 +310,110 @@ $$\hat{F}(u,v) = \frac{H^*(u,v)}{|H(u,v)|^2 + K}\,G(u,v)$$
 | <bdi dir="ltr"><code>Wiener + CLAHE</code></bdi> | <bdi dir="ltr"><code>0.1307 / 0.0869 / 0.1709</code></bdi> | <bdi dir="ltr"><code>0.1450 / 0.0964 / 0.1803</code></bdi> | <bdi dir="ltr"><code>0.1289 / 0.0746 / 0.1662</code></bdi> |
 | **<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>** | **<bdi dir="ltr"><code>0.1608 / 0.0991</code></bdi>** / <bdi dir="ltr"><code>0.1946</code></bdi> | <bdi dir="ltr"><code>0.1450 / 0.0934 / 0.1919</code></bdi> | <bdi dir="ltr"><code>0.1392 / 0.0788 / 0.1702</code></bdi> |
 
+### 5.1 معدل الخطأ ومعدل التعرف على الحروف (<bdi dir="ltr">CER &amp; CRR Analysis — Bonus Evaluation</bdi>)
+
+تم حساب معدل خطأ الحروف (<bdi dir="ltr"><strong>CER</strong></bdi>) ومعدل التعرف على الحروف (<bdi dir="ltr"><strong>CRR</strong></bdi>) باستخدام نفس دالة التطبيع في [<bdi dir="ltr"><code>scripts/04_ocr_evaluation.py</code></bdi>](../scripts/04_ocr_evaluation.py) (<bdi dir="ltr"><code>re.sub(r"[\s·•.\-:：]+", "", text).upper()</code></bdi>، وتحقق تطابق صفري مع <bdi dir="ltr"><code>char_sim</code></bdi> بفرق أقصى <bdi dir="ltr"><code>0.00e+00</code></bdi>) عبر السكربت التحليلي المستقل [<bdi dir="ltr"><code>scripts/05_rubric_cer_crr_correlation.py</code></bdi>](../scripts/05_rubric_cer_crr_correlation.py)، وحُفظت النتائج الكاملة (<bdi dir="ltr"><code>44</code></bdi> صفاً عبر كل الفئات مع المتوسطات الدقيقة والكلية) في [<bdi dir="ltr"><code>outputs/tables/ocr_cer_crr_supplementary.csv</code></bdi>](../outputs/tables/ocr_cer_crr_supplementary.csv):
+
+</div>
+
+<div dir="ltr" style="text-align: center; margin: 10px 0;">
+
+$$\text{CER}(p, r) = \frac{d_{\text{Lev}}\!\left(\text{norm}(p),\,\text{norm}(r)\right)}{|\text{norm}(r)|}, \qquad \text{CRR}(p, r) = \max\!\left(0,\; 1 - \text{CER}(p, r)\right)$$
+
+</div>
+
+<div dir="rtl" lang="ar" style="line-height: 1.75; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;">
+
+*(العلاقة بمقياس <bdi dir="ltr"><code>char_sim</code></bdi> المحفوظ: يُطبّع <bdi dir="ltr"><code>char_sim</code></bdi> مسافة ليفنشتاين على <bdi dir="ltr"><code>max(|p|, |r|)</code></bdi>، بينما يقسم <bdi dir="ltr"><code>CER</code></bdi> القياسي على طول المرجع <bdi dir="ltr"><code>|r|</code></bdi> فقط.)*
+
+### جدول 7: مقارنة <bdi dir="ltr">CER</bdi> و<bdi dir="ltr">CRR</bdi> الإجمالية وفي <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>ocr_cer_crr_supplementary.csv</code></bdi>)
+
+| الطريقة (<bdi dir="ltr">Method</bdi>) | عام: <bdi dir="ltr"><code>CER_acc / CRR_acc</code></bdi> (<bdi dir="ltr"><code>n=593</code></bdi>) | عام: <bdi dir="ltr"><code>CER_raw / CRR_raw</code></bdi> | عام: <bdi dir="ltr"><code>CRR_raw_alnum</code></bdi> | <bdi dir="ltr"><code>low_light</code></bdi>: <bdi dir="ltr"><code>CER_acc / CRR_acc</code></bdi> (<bdi dir="ltr"><code>n=199</code></bdi>) | <bdi dir="ltr"><code>low_light</code></bdi>: <bdi dir="ltr"><code>CER_raw / CRR_raw</code></bdi> |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| <bdi dir="ltr"><code>Blurred (Baseline)</code></bdi> | <bdi dir="ltr"><code>0.9021 / 0.0979</code></bdi> | <bdi dir="ltr"><code>0.8124 / 0.1876</code></bdi> | <bdi dir="ltr"><code>0.2005</code></bdi> | <bdi dir="ltr"><code>0.9074 / 0.0926</code></bdi> | <bdi dir="ltr"><code>0.8181 / 0.1819</code></bdi> |
+| <bdi dir="ltr"><code>Histogram Equalization</code></bdi> | <bdi dir="ltr"><code>0.9059 / 0.0941</code></bdi> | <bdi dir="ltr"><code>0.8137 / 0.1863</code></bdi> | <bdi dir="ltr"><code>0.1983</code></bdi> | <bdi dir="ltr"><code>0.9103 / 0.0897</code></bdi> | <bdi dir="ltr"><code>0.8085 / 0.1915</code></bdi> |
+| **<bdi dir="ltr"><code>CLAHE</code></bdi>** | <bdi dir="ltr"><code>0.9104 / 0.0896</code></bdi> | **<bdi dir="ltr"><code>0.8089 / 0.1911</code></bdi>** | **<bdi dir="ltr"><code>0.2040</code></bdi>** | <bdi dir="ltr"><code>0.9095 / 0.0905</code></bdi> | **<bdi dir="ltr"><code>0.8044 / 0.1956</code></bdi>** |
+| <bdi dir="ltr"><code>Gamma Correction</code></bdi> | <bdi dir="ltr"><code>0.9032 / 0.0968</code></bdi> | <bdi dir="ltr"><code>0.8272 / 0.1728</code></bdi> | <bdi dir="ltr"><code>0.1844</code></bdi> | <bdi dir="ltr"><code>0.9067 / 0.0933</code></bdi> | <bdi dir="ltr"><code>0.8348 / 0.1652</code></bdi> |
+| <bdi dir="ltr"><code>Unsharp Masking</code></bdi> | <bdi dir="ltr"><code>0.9028 / 0.0972</code></bdi> | <bdi dir="ltr"><code>0.8155 / 0.1845</code></bdi> | <bdi dir="ltr"><code>0.1960</code></bdi> | <bdi dir="ltr"><code>0.9088 / 0.0912</code></bdi> | <bdi dir="ltr"><code>0.8232 / 0.1768</code></bdi> |
+| <bdi dir="ltr"><code>Wiener Filtering</code></bdi> | <bdi dir="ltr"><code>0.9047 / 0.0953</code></bdi> | <bdi dir="ltr"><code>0.8293 / 0.1707</code></bdi> | <bdi dir="ltr"><code>0.1794</code></bdi> | <bdi dir="ltr"><code>0.9095 / 0.0905</code></bdi> | <bdi dir="ltr"><code>0.8342 / 0.1658</code></bdi> |
+| **<bdi dir="ltr"><code>Gaussian Filtering</code></bdi>** | **<bdi dir="ltr"><code>0.9011 / 0.0989</code></bdi>** | <bdi dir="ltr"><code>0.8153 / 0.1847</code></bdi> | <bdi dir="ltr"><code>0.1953</code></bdi> | <bdi dir="ltr"><code>0.9088 / 0.0912</code></bdi> | <bdi dir="ltr"><code>0.8203 / 0.1797</code></bdi> |
+| <bdi dir="ltr"><code>Median Filtering</code></bdi> | <bdi dir="ltr"><code>0.9029 / 0.0971</code></bdi> | <bdi dir="ltr"><code>0.8098 / 0.1902</code></bdi> | <bdi dir="ltr"><code>0.2020</code></bdi> | <bdi dir="ltr"><code>0.9095 / 0.0905</code></bdi> | <bdi dir="ltr"><code>0.8111 / 0.1889</code></bdi> |
+| <bdi dir="ltr"><code>CLAHE + Unsharp</code></bdi> | <bdi dir="ltr"><code>0.9152 / 0.0848</code></bdi> | <bdi dir="ltr"><code>0.8127 / 0.1873</code></bdi> | <bdi dir="ltr"><code>0.1990</code></bdi> | <bdi dir="ltr"><code>0.9103 / 0.0897</code></bdi> | <bdi dir="ltr"><code>0.8048 / 0.1952</code></bdi> |
+| <bdi dir="ltr"><code>Wiener + CLAHE</code></bdi> | <bdi dir="ltr"><code>0.9140 / 0.0860</code></bdi> | <bdi dir="ltr"><code>0.8275 / 0.1725</code></bdi> | <bdi dir="ltr"><code>0.1837</code></bdi> | <bdi dir="ltr"><code>0.9131 / 0.0869</code></bdi> | <bdi dir="ltr"><code>0.8291 / 0.1709</code></bdi> |
+| **<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>** | <bdi dir="ltr"><code>0.9095 / 0.0905</code></bdi> | <bdi dir="ltr"><code>0.8143 / 0.1857</code></bdi> | <bdi dir="ltr"><code>0.1983</code></bdi> | **<bdi dir="ltr"><code>0.9009 / 0.0991</code></bdi>** | <bdi dir="ltr"><code>0.8054 / 0.1946</code></bdi> |
+
 ---
 
 ## 6. الفحص البصري لـ <bdi dir="ltr"><code>12</code></bdi> لوحة اختبار طبقية (<bdi dir="ltr">Qualitative Visual Inspection</bdi>)
 
 حُفظت ألواح المقارنة البصرية لاثنتي عشرة لوحة اختبار (<bdi dir="ltr"><code>4</code></bdi> لكل فئة إضاءة) في:
-- [<bdi dir="ltr"><code>03_visual_comparison_classical_part1.png</code></bdi>](../outputs/figures/03_visual_comparison_classical_part1.png) (اللوحات 1–6: <bdi dir="ltr"><code>grab2319.jpg</code></bdi>، <bdi dir="ltr"><code>grab9467.jpg</code></bdi>، <bdi dir="ltr"><code>grab5646.jpg</code></bdi>، <bdi dir="ltr"><code>grab3277.jpg</code></bdi>، <bdi dir="ltr"><code>grab3334.jpg</code></bdi>، <bdi dir="ltr"><code>grab938.jpg</code></bdi>)
+- [<bdi dir="ltr"><code>03_visual_comparison_classical_part1.png</code></bdi>](../outputs/figures/03_visual_comparison_classical_part1.png) (اللوحات 1–6: <bdi dir="ltr"><code>grab2319.jpg</code></bdi>، <bdi dir="ltr"><code>grab9467.jpg</code></bdi>، <bdi dir="ltr"><code>grab5646.jpg</code></bdi>، <bdi dir="ltr"><code>grab3277.jpg</code></bdi>، <bdi dir="ltr"><code>grab334.jpg</code></bdi>، <bdi dir="ltr"><code>grab938.jpg</code></bdi>)
 - [<bdi dir="ltr"><code>03_visual_comparison_classical_part2.png</code></bdi>](../outputs/figures/03_visual_comparison_classical_part2.png) (اللوحات 7–12: <bdi dir="ltr"><code>grab8903.jpg</code></bdi>، <bdi dir="ltr"><code>grab10050.jpg</code></bdi>، <bdi dir="ltr"><code>grab2669.jpg</code></bdi>، <bdi dir="ltr"><code>grab635.jpg</code></bdi>، <bdi dir="ltr"><code>grab251.jpg</code></bdi>، <bdi dir="ltr"><code>grab4362.jpg</code></bdi>)
 - [<bdi dir="ltr"><code>03_visual_comparison_hybrid_part1.png</code></bdi>](../outputs/figures/03_visual_comparison_hybrid_part1.png) و[<bdi dir="ltr"><code>03_visual_comparison_hybrid_part2.png</code></bdi>](../outputs/figures/03_visual_comparison_hybrid_part2.png)
 
-أبرز الملاحظات التشخيصية للوحات:
-1. **استعادة الوضوح في الإضاءة المنخفضة (<bdi dir="ltr"><code>grab2319.jpg</code></bdi>، <bdi dir="ltr"><code>grab5646.jpg</code></bdi>، <bdi dir="ltr"><code>grab3277.jpg</code></bdi>):** تسجل <bdi dir="ltr"><code>Blurred (Baseline)</code></bdi> قيماً ظاهرية مرتفعة (<bdi dir="ltr"><code>22.65 dB / 0.676</code></bdi>، <bdi dir="ltr"><code>32.70 dB / 0.928</code></bdi>، <bdi dir="ltr"><code>35.09 dB / 0.947</code></bdi>) ضد مراجع معتمة بينما تظل النصوص باهتة. يرفع <bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>19.24</code></bdi>، <bdi dir="ltr"><code>24.54</code></bdi>، <bdi dir="ltr"><code>26.87 dB</code></bdi>) و<bdi dir="ltr"><code>Gamma (0.55)</code></bdi> (<bdi dir="ltr"><code>13.70</code></bdi>، <bdi dir="ltr"><code>14.53</code></bdi>، <bdi dir="ltr"><code>15.07 dB</code></bdi>) ملامح الحروف بوضوح، وترتفع قراءة <bdi dir="ltr"><code>grab5646.jpg</code></bdi> في الـ <bdi dir="ltr">OCR</bdi> الخام من <bdi dir="ltr"><code>0.00</code></bdi> إلى <bdi dir="ltr"><code>0.17</code></bdi> مع <bdi dir="ltr"><code>CLAHE</code></bdi>.
-2. **فشل التمديد العام (<bdi dir="ltr"><code>Histogram Equalization</code></bdi> — <bdi dir="ltr"><code>grab10050.jpg</code></bdi>، <bdi dir="ltr"><code>grab635.jpg</code></bdi>):** يهبط ضغط <bdi dir="ltr">CDF</bdi> بالـ <bdi dir="ltr">PSNR</bdi> إلى <bdi dir="ltr"><code>10.41 dB</code></bdi> و<bdi dir="ltr"><code>13.93 dB</code></bdi> مولّداً بقع تشبع بيضاء وكتلاً داكنة تطمس الحروف.
-3. **آثار رنين <bdi dir="ltr">Wiener</bdi> (<bdi dir="ltr"><code>grab8903.jpg</code></bdi>، <bdi dir="ltr"><code>grab2669.jpg</code></bdi>):** تظهر تموجات أفقية ناتجة عن <bdi dir="ltr">PSF</bdi> الخطي الثابت (<bdi dir="ltr"><code>length = 5, angle = 0°</code></bdi>) تهبط بأداء <bdi dir="ltr"><code>Wiener</code></bdi> دون الـ <bdi dir="ltr">Baseline</bdi> في <bdi dir="ltr"><code>grab8903.jpg</code></bdi> (<bdi dir="ltr"><code>21.31</code></bdi> مقابل <bdi dir="ltr"><code>21.44 dB</code></bdi>) وتخفض الـ <bdi dir="ltr">OCR</bdi> الخام (<bdi dir="ltr"><code>0.1708</code></bdi>).
-4. **التآزر الهجين للتنقية والتباين (<bdi dir="ltr"><code>grab938.jpg</code></bdi>، <bdi dir="ltr"><code>grab4362.jpg</code></bdi>):** يحتفظ <bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> بحواف أنظف وضوضاء خلفية أقل من <bdi dir="ltr"><code>CLAHE + Unsharp</code></bdi>؛ وفي <bdi dir="ltr"><code>grab4362.jpg</code></bdi> يرفع التشابه الأبجدي والرقمي الخام من <bdi dir="ltr"><code>0.86</code></bdi> (<bdi dir="ltr"><code>Baseline</code></bdi>) إلى **<bdi dir="ltr"><code>1.00</code></bdi>**، كما يرفع لوحتي <bdi dir="ltr"><code>grab2669.jpg</code></bdi> و<bdi dir="ltr"><code>grab635.jpg</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى <bdi dir="ltr"><code>0.29</code></bdi> و<bdi dir="ltr"><code>0.33</code></bdi>.
+### جدول 8: تصنيف اللوحات البصرية الـ <bdi dir="ltr"><code>12</code></bdi> حسب أثر التحسين (<bdi dir="ltr">Significant / Limited / Degradation</bdi>)
+
+| فئة الحالة (<bdi dir="ltr">Rubric Category</bdi>) | اللوحة (<bdi dir="ltr">Plate</bdi>) | شريحة الإضاءة (<bdi dir="ltr">Condition</bdi>) | المرجع الكمي والأثر البصري الموثّق (<bdi dir="ltr">PSNR / SSIM / OCR</bdi>) |
+| :--- | :--- | :---: | :--- |
+| **تحسّن ملحوظ (<bdi dir="ltr">Significant Improvement</bdi>)** | <bdi dir="ltr"><code>grab4362.jpg</code></bdi> | <bdi dir="ltr"><code>bright_glare</code></bdi> | رفع <bdi dir="ltr"><code>raw_alnum_sim</code></bdi> من <bdi dir="ltr"><code>0.86</code></bdi> إلى **<bdi dir="ltr"><code>1.00</code></bdi>** عبر <bdi dir="ltr"><code>CLAHE</code></bdi> و<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> (<bdi dir="ltr"><code>20.54 dB / 0.703</code></bdi>). |
+| **تحسّن ملحوظ (<bdi dir="ltr">Significant Improvement</bdi>)** | <bdi dir="ltr"><code>grab635.jpg</code></bdi> | <bdi dir="ltr"><code>bright_glare</code></bdi> | رفع <bdi dir="ltr"><code>raw CRR</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى **<bdi dir="ltr"><code>0.29</code></bdi>** (<bdi dir="ltr"><code>raw_alnum = 0.33</code></bdi>) مع <bdi dir="ltr"><code>CLAHE</code></bdi> و<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> *(ملاحظة: يسبّب <bdi dir="ltr"><code>HE</code></bdi> تشبّعاً يهبط بـ <bdi dir="ltr"><code>PSNR</code></bdi> إلى <bdi dir="ltr"><code>13.93 dB</code></bdi>)* . |
+| **تحسّن ملحوظ (<bdi dir="ltr">Significant Improvement</bdi>)** | <bdi dir="ltr"><code>grab2669.jpg</code></bdi> | <bdi dir="ltr"><code>bright_glare</code></bdi> | رفع <bdi dir="ltr"><code>raw CRR</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى **<bdi dir="ltr"><code>0.25</code></bdi>** (<bdi dir="ltr"><code>raw_alnum = 0.29</code></bdi>) مع <bdi dir="ltr"><code>CLAHE</code></bdi> والمسار الهجين *(ملاحظة: يظهر رنين أفقي مع <bdi dir="ltr"><code>Wiener</code></bdi>)* . |
+| **تحسّن ملحوظ (<bdi dir="ltr">Significant Improvement</bdi>)** | <bdi dir="ltr"><code>grab5646.jpg</code></bdi> | <bdi dir="ltr"><code>low_light</code></bdi> | إبراز بصري واضح للحروف المعتمة واسترداد <bdi dir="ltr"><code>raw CRR</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى **<bdi dir="ltr"><code>0.14</code></bdi>** (<bdi dir="ltr"><code>raw_alnum = 0.17</code></bdi>) عبر <bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>24.54 dB</code></bdi>) مقابل <bdi dir="ltr"><code>32.70 dB</code></bdi> معتمة للـ <bdi dir="ltr"><code>Baseline</code></bdi>. |
+| **تحسّن ملحوظ (<bdi dir="ltr">Significant Improvement</bdi>)** | <bdi dir="ltr"><code>grab334.jpg</code></bdi> | <bdi dir="ltr"><code>normal_light</code></bdi> | استرداد جزئي عبر <bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> فقط (<bdi dir="ltr"><code>raw CRR: 0.00 &rarr; 0.14</code></bdi>، <bdi dir="ltr"><code>raw_alnum = 0.17</code></bdi>، <bdi dir="ltr"><code>17.54 dB</code></bdi>). |
+| **تحسّن محدود / استقرار (<bdi dir="ltr">Limited Improvement</bdi>)** | <bdi dir="ltr"><code>grab2319.jpg</code></bdi> | <bdi dir="ltr"><code>low_light</code></bdi> | تفتيح بصري واضح عبر <bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>19.24 dB</code></bdi>) و<bdi dir="ltr"><code>Gamma 0.55</code></bdi> (<bdi dir="ltr"><code>13.70 dB</code></bdi>)، وزيادة طفيفة في <bdi dir="ltr"><code>PSNR/SSIM</code></bdi> لـ <bdi dir="ltr"><code>Gaussian</code></bdi> (<bdi dir="ltr"><code>22.66 dB / 0.680</code></bdi>)، لكن شدة التشوش تُبقي <bdi dir="ltr"><code>OCR = 0.00</code></bdi>. |
+| **تحسّن محدود / استقرار (<bdi dir="ltr">Limited Improvement</bdi>)** | <bdi dir="ltr"><code>grab3277.jpg</code></bdi> | <bdi dir="ltr"><code>low_light</code></bdi> | رفع بصري من خلفية معتمة (<bdi dir="ltr"><code>35.09 dB / 0.947</code></bdi>) عبر <bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>26.87 dB</code></bdi>) و<bdi dir="ltr"><code>Gamma 0.55</code></bdi> (<bdi dir="ltr"><code>15.07 dB</code></bdi>) مع ثبات <bdi dir="ltr"><code>OCR = 0.00</code></bdi> بسبب التشوش الحاد. |
+| **تحسّن محدود / استقرار (<bdi dir="ltr">Limited Improvement</bdi>)** | <bdi dir="ltr"><code>grab9467.jpg</code></bdi> | <bdi dir="ltr"><code>low_light</code></bdi> | تحسن طفيف لـ <bdi dir="ltr"><code>Gaussian/Median</code></bdi> (<bdi dir="ltr"><code>27.16 dB / 0.829</code></bdi> مقابل <bdi dir="ltr"><code>27.15 dB / 0.825</code></bdi>) مع إضاءة أوضح لـ <bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>23.81 dB</code></bdi>) دون وصول <bdi dir="ltr"><code>OCR</code></bdi> لقراءة صحيحة. |
+| **تحسّن محدود / استقرار (<bdi dir="ltr">Limited Improvement</bdi>)** | <bdi dir="ltr"><code>grab251.jpg</code></bdi> | <bdi dir="ltr"><code>bright_glare</code></bdi> | المدخل الأساسي مقروء أصلاً (<bdi dir="ltr"><code>CRR = 1.00</code></bdi> عند <bdi dir="ltr"><code>19.02 dB</code></bdi>)؛ يحافظ <bdi dir="ltr"><code>Gaussian</code></bdi> و<bdi dir="ltr"><code>Gamma</code></bdi> و<bdi dir="ltr"><code>Wiener</code></bdi> على التطابق التام (<bdi dir="ltr"><code>1.00</code></bdi>) دون مكسب إضافي، بينما تخفّض <bdi dir="ltr"><code>HE/CLAHE/Median</code></bdi> القراءة إلى <bdi dir="ltr"><code>0.86</code></bdi>. |
+| **تدهور أو آثار تشويه (<bdi dir="ltr">Degradation / Artifacts</bdi>)** | <bdi dir="ltr"><code>grab10050.jpg</code></bdi> | <bdi dir="ltr"><code>normal_light</code></bdi> | تشبّع مفرط وبقع بيضاء مع <bdi dir="ltr"><code>Histogram Equalization</code></bdi> تهبط بـ <bdi dir="ltr"><code>PSNR</code></bdi> من <bdi dir="ltr"><code>23.40 dB</code></bdi> إلى **<bdi dir="ltr"><code>10.41 dB</code></bdi>** (<bdi dir="ltr"><code>SSIM: 0.765 &rarr; 0.416</code></bdi>). |
+| **تدهور أو آثار تشويه (<bdi dir="ltr">Degradation / Artifacts</bdi>)** | <bdi dir="ltr"><code>grab8903.jpg</code></bdi> | <bdi dir="ltr"><code>normal_light</code></bdi> | تموّجات رنين أفقية واضحة مع <bdi dir="ltr"><code>Wiener</code></bdi> الثابت (<bdi dir="ltr"><code>21.44 &rarr; 21.31 dB</code></bdi>، <bdi dir="ltr"><code>SSIM: 0.628 &rarr; 0.617</code></bdi>) وانهيار <bdi dir="ltr"><code>HE</code></bdi> (<bdi dir="ltr"><code>12.43 dB / 0.419</code></bdi>). |
+| **تدهور أو آثار تشويه (<bdi dir="ltr">Degradation / Artifacts</bdi>)** | <bdi dir="ltr"><code>grab938.jpg</code></bdi> | <bdi dir="ltr"><code>normal_light</code></bdi> | تنخفض قراءة الـ <bdi dir="ltr"><code>OCR</code></bdi> عن الأساس (<bdi dir="ltr"><code>CRR = 0.71</code></bdi> عند <bdi dir="ltr"><code>19.04 dB</code></bdi>) إلى <bdi dir="ltr"><code>0.57</code></bdi> مع أغلب الطرق و<bdi dir="ltr"><code>0.43</code></bdi> مع <bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>، رغم احتفاظ الأخير بخلفية أنظف (<bdi dir="ltr"><code>SSIM = 0.641</code></bdi> مقابل <bdi dir="ltr"><code>0.635</code></bdi> لـ <bdi dir="ltr"><code>CLAHE + Unsharp</code></bdi>). |
 
 ---
 
-## 7. الخلاصة والتوصيات (<bdi dir="ltr">Conclusions &amp; Recommendations</bdi>)
+## 7. المناقشة التحليلية وعلاقة <bdi dir="ltr">PSNR / SSIM</bdi> بمقروئية الحروف (<bdi dir="ltr">Discussion &amp; Correlation Analysis</bdi>)
 
-1. **لا يوجد مرشح واحد يهيمن على كل الظروف:** يتفوق التنعيم الطفيف (<bdi dir="ltr"><code>Gaussian</code></bdi> / <bdi dir="ltr"><code>Median</code></bdi>) في الدقة البكسلية العامة (<bdi dir="ltr"><code>23.06 dB</code></bdi>، <bdi dir="ltr"><code>0.701</code></bdi> <bdi dir="ltr">SSIM</bdi>) وفي قبول الـ <bdi dir="ltr">OCR</bdi> في الإضاءة المعتدلة (<bdi dir="ltr"><code>17.50%</code></bdi>)، بينما يظل التباين التكيفي (<bdi dir="ltr"><code>CLAHE</code></bdi> و<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>) أساسياً في الإضاءة المنخفضة (<bdi dir="ltr"><code>16.08%</code></bdi> قبول <bdi dir="ltr">OCR</bdi> و<bdi dir="ltr"><code>2.01%</code></bdi> <bdi dir="ltr"><code>alnum_exact_match</code></bdi>).
+للاختبار الإحصائي الصارم لما إذا كانت تحسينات <bdi dir="ltr">PSNR</bdi> و<bdi dir="ltr">SSIM</bdi> تنعكس فعلياً على جودة قراءة الحروف، حُسبت معاملات الارتباط الخطي (<bdi dir="ltr">Pearson <code>r</code></bdi>) والرتبي (<bdi dir="ltr">Spearman <code>ρ</code></bdi>) مع القيم الاحتمالية (<bdi dir="ltr">two-tailed <code>p</code></bdi>) عبر [<bdi dir="ltr"><code>scripts/05_rubric_cer_crr_correlation.py</code></bdi>](../scripts/05_rubric_cer_crr_correlation.py) وحُفظت بالكامل في [<bdi dir="ltr"><code>outputs/tables/psnr_ssim_ocr_correlation.csv</code></bdi>](../outputs/tables/psnr_ssim_ocr_correlation.csv).
+
+### جدول 9: ارتباط <bdi dir="ltr">PSNR / SSIM</bdi> بمقاييس <bdi dir="ltr">OCR</bdi> (<bdi dir="ltr">Method-Level <code>n=11</code> &amp; Image-Level</bdi>)
+
+| المستوى والنطاق (<bdi dir="ltr">Level / Scope</bdi>) | <bdi dir="ltr"><code>PSNR vs detected</code></bdi> (<bdi dir="ltr"><code>r / ρ</code></bdi>) | <bdi dir="ltr"><code>PSNR vs CRR_acc</code></bdi> (<bdi dir="ltr"><code>r / ρ</code></bdi>) | <bdi dir="ltr"><code>PSNR vs CRR_raw</code></bdi> (<bdi dir="ltr"><code>r / ρ</code></bdi>) | <bdi dir="ltr"><code>SSIM vs CRR_raw</code></bdi> (<bdi dir="ltr"><code>r / ρ</code></bdi>) |
+| :--- | :---: | :---: | :---: | :---: |
+| **الطرق — عام (<bdi dir="ltr"><code>n=11</code></bdi>)** | <bdi dir="ltr"><code>-0.0798 / +0.3570</code></bdi> | <bdi dir="ltr"><code>+0.1256 / +0.6727*</code></bdi> | <bdi dir="ltr"><code>+0.1406 / +0.2273</code></bdi> | <bdi dir="ltr"><code>+0.0815 / +0.2364</code></bdi> |
+| **الطرق — <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>n=11</code></bdi>)** | **<bdi dir="ltr"><code>-0.4038 / -0.5227</code></bdi>** | <bdi dir="ltr"><code>+0.0127 / +0.3364</code></bdi> | **<bdi dir="ltr"><code>-0.1083 / -0.0091</code></bdi>** | **<bdi dir="ltr"><code>-0.1242 / +0.0091</code></bdi>** |
+| **الطرق — <bdi dir="ltr"><code>normal_light</code></bdi> (<bdi dir="ltr"><code>n=11</code></bdi>)** | <bdi dir="ltr"><code>-0.2133 / +0.3095</code></bdi> | <bdi dir="ltr"><code>-0.1445 / +0.4000</code></bdi> | <bdi dir="ltr"><code>-0.0469 / +0.0545</code></bdi> | <bdi dir="ltr"><code>-0.0576 / +0.1909</code></bdi> |
+| **الطرق — <bdi dir="ltr"><code>bright_glare</code></bdi> (<bdi dir="ltr"><code>n=11</code></bdi>)** | <bdi dir="ltr"><code>+0.1225 / +0.7403**</code></bdi> | <bdi dir="ltr"><code>+0.1495 / +0.7182*</code></bdi> | **<bdi dir="ltr"><code>+0.6075* / +0.8091**</code></bdi>** | **<bdi dir="ltr"><code>+0.6740* / +0.8091**</code></bdi>** |
+| **الصور — عام (<bdi dir="ltr"><code>N=6,523</code></bdi>)** | <bdi dir="ltr"><code>+0.0058 / +0.0434</code></bdi> | <bdi dir="ltr"><code>+0.0206 / +0.0486</code></bdi> | <bdi dir="ltr"><code>-0.0064 / -0.0002</code></bdi> | <bdi dir="ltr"><code>+0.0095 / -0.0154</code></bdi> |
+| **الصور — <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>N=2,189</code></bdi>)** | **<bdi dir="ltr"><code>-0.0472 / -0.0666</code></bdi>** | **<bdi dir="ltr"><code>-0.0380 / -0.0614</code></bdi>** | **<bdi dir="ltr"><code>-0.0751 / -0.1327</code></bdi>** | **<bdi dir="ltr"><code>-0.0902 / -0.1620</code></bdi>** |
+| **الصور — <bdi dir="ltr"><code>normal_light</code></bdi> (<bdi dir="ltr"><code>N=2,200</code></bdi>)** | <bdi dir="ltr"><code>+0.0580 / +0.0811</code></bdi> | <bdi dir="ltr"><code>+0.0725 / +0.0865</code></bdi> | <bdi dir="ltr"><code>+0.0319 / +0.0032</code></bdi> | <bdi dir="ltr"><code>+0.0728 / +0.0029</code></bdi> |
+| **الصور — <bdi dir="ltr"><code>bright_glare</code></bdi> (<bdi dir="ltr"><code>N=2,134</code></bdi>)** | <bdi dir="ltr"><code>+0.1636 / +0.1941</code></bdi> | <bdi dir="ltr"><code>+0.1838 / +0.2004</code></bdi> | <bdi dir="ltr"><code>+0.1505 / +0.1330</code></bdi> | <bdi dir="ltr"><code>+0.1540 / +0.1069</code></bdi> |
+
+*(ملاحظة الدلالة على مستوى الطرق <bdi dir="ltr"><code>n=11</code></bdi>: <bdi dir="ltr"><code>*</code></bdi> تعني <bdi dir="ltr"><code>p &lt; 0.05</code></bdi>، و<bdi dir="ltr"><code>**</code></bdi> تعني <bdi dir="ltr"><code>p &lt; 0.01</code></bdi>؛ وفي <bdi dir="ltr"><code>bright_glare</code></bdi> بلغ <bdi dir="ltr"><code>SSIM vs detected: ρ = +0.8230 (p = 0.0019)</code></bdi> و<bdi dir="ltr"><code>SSIM vs CRR_acc: ρ = +0.7636 (p = 0.0062)</code></bdi>.)*
+
+- **التفسير العلمي لمفارقة الإضاءة المنخفضة (<bdi dir="ltr">Low-Light PSNR Paradox</bdi>):** بينما يتوافق <bdi dir="ltr">PSNR/SSIM</bdi> إحصائياً مع قراءة <bdi dir="ltr">OCR</bdi> في شريحة <bdi dir="ltr"><code>bright_glare</code></bdi> (<bdi dir="ltr"><code>ρ = +0.8091, p = 0.0026</code></bdi>) لأن التشويه السطوعي هناك يطمس الحروف فعلاً، فإن العلاقة تنعكس في <bdi dir="ltr"><code>low_light</code></bdi> لأن المرجع الحاد معتم أصلاً (<bdi dir="ltr"><code>&mu;_sharp = 42.89</code></bdi>)؛ فيُعاقب كل تفتيح مفيد بقيمة <bdi dir="ltr">MSE</bdi> مرتفعة.
+- **أمثلة عملية من <bdi dir="ltr"><code>test_split</code></bdi> تثبت المفارقة:**
+  - **<bdi dir="ltr"><code>grab3345.jpg</code></bdi> (<bdi dir="ltr"><code>ref = 苏U6F255</code></bdi>):** سجل <bdi dir="ltr"><code>Baseline</code></bdi> <bdi dir="ltr"><code>39.09 dB / 0.965</code></bdi> لكنه فشل تماماً (<bdi dir="ltr"><code>CRR_acc = 0.00</code></bdi>)؛ بينما قفزت <bdi dir="ltr"><code>Gamma (0.55)</code></bdi> (<bdi dir="ltr"><code>15.48 dB</code></bdi>، <bdi dir="ltr"><code>-23.61 dB</code></bdi>)، و<bdi dir="ltr"><code>CLAHE</code></bdi> (<bdi dir="ltr"><code>29.08 dB</code></bdi>)، و<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> (<bdi dir="ltr"><code>29.15 dB</code></bdi>) جميعها إلى **<bdi dir="ltr"><code>CRR_acc = 0.57</code></bdi>** (<bdi dir="ltr"><code>CER = 0.43</code></bdi>).
+  - **<bdi dir="ltr"><code>grab6108.jpg</code></bdi> (<bdi dir="ltr"><code>ref = 苏E7MF38</code></bdi>) و<bdi dir="ltr"><code>grab5477.jpg</code></bdi> (<bdi dir="ltr"><code>ref = 皖P31T06</code></bdi>):** انتقلتا من <bdi dir="ltr"><code>CRR_acc = 0.00</code></bdi> إلى **<bdi dir="ltr"><code>0.57</code></bdi>** مع <bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi> رغم هبوط <bdi dir="ltr">PSNR</bdi> بمقدار <bdi dir="ltr"><code>-4.73 dB</code></bdi> و<bdi dir="ltr"><code>-4.30 dB</code></bdi>.
+  - **<bdi dir="ltr"><code>grab5646.jpg</code></bdi> (لوحة مقارنة بصرية):** هبطت مع <bdi dir="ltr"><code>CLAHE</code></bdi> من <bdi dir="ltr"><code>32.70</code></bdi> إلى <bdi dir="ltr"><code>24.54 dB</code></bdi> مع تحسن <bdi dir="ltr"><code>raw CRR</code></bdi> من <bdi dir="ltr"><code>0.00</code></bdi> إلى <bdi dir="ltr"><code>0.14</code></bdi> (<bdi dir="ltr"><code>raw_alnum = 0.17</code></bdi>).
+- **التحليل التفصيلي لمزايا الطرق وأنماط الفشل والقيود:** متوفر بالكامل في [<bdi dir="ltr"><code>docs/discussion_advantages_limitations.md</code></bdi>](discussion_advantages_limitations.md) (بما يشمل أثر ترتيب <bdi dir="ltr"><code>Median</code></bdi> قبل <bdi dir="ltr"><code>CLAHE + Unsharp</code></bdi>، وقيود نواة <bdi dir="ltr"><code>Wiener</code></bdi> الثابتة غير العمياء، وانهيار <bdi dir="ltr"><code>HE</code></bdi> في الوهج).
+
+---
+
+## 8. الخلاصة والتوصيات (<bdi dir="ltr">Conclusions &amp; Recommendations</bdi>)
+
+1. **لا يوجد مرشح واحد يهيمن على كل الظروف:** يتفوق التنعيم الطفيف (<bdi dir="ltr"><code>Gaussian</code></bdi> / <bdi dir="ltr"><code>Median</code></bdi>) في الدقة البكسلية العامة (<bdi dir="ltr"><code>23.06 dB</code></bdi>، <bdi dir="ltr"><code>0.701</code></bdi> <bdi dir="ltr">SSIM</bdi>) وفي قبول الـ <bdi dir="ltr">OCR</bdi> في الإضاءة المعتدلة (<bdi dir="ltr"><code>17.50%</code></bdi>)، بينما يظل التباين التكيفي (<bdi dir="ltr"><code>CLAHE</code></bdi> و<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>) أساسياً في الإضاءة المنخفضة (<bdi dir="ltr"><code>16.08%</code></bdi> قبول <bdi dir="ltr">OCR</bdi> و<bdi dir="ltr"><code>CRR_acc = 0.0991</code></bdi> و<bdi dir="ltr"><code>2.01%</code></bdi> <bdi dir="ltr"><code>alnum_exact_match</code></bdi>).
 2. **التوجيه الموصى به حسب ظروف الإضاءة (<bdi dir="ltr"><code>Condition-Aware Routing</code></bdi>):** استخدام بوابة متوسطة الشدة قبل التحسين: توجيه مدخلات <bdi dir="ltr"><code>low_light</code></bdi> (<bdi dir="ltr"><code>&mu; &lt; 65</code></bdi>) إلى **<bdi dir="ltr"><code>Median + CLAHE + Unsharp</code></bdi>** (<bdi dir="ltr"><code>median_kernel = 3</code></bdi>، <bdi dir="ltr"><code>clip_limit = 1.5</code></bdi>، <bdi dir="ltr"><code>sigma = 1.0</code></bdi>، <bdi dir="ltr"><code>amount = 0.6</code></bdi>)، وتوجيه لوحات الإضاءة المعتدلة والوهج (<bdi dir="ltr"><code>&mu; &ge; 65</code></bdi>) إلى **<bdi dir="ltr"><code>Gaussian Filtering</code></bdi>** المحافظ (<bdi dir="ltr"><code>5 × 5</code></bdi>، <bdi dir="ltr"><code>σ = 1.0</code></bdi>) أو **<bdi dir="ltr"><code>CLAHE</code></bdi>** الخفيف (<bdi dir="ltr"><code>clip_limit = 1.5</code></bdi>) مع تجنب <bdi dir="ltr"><code>Histogram Equalization</code></bdi> العام ومرشح <bdi dir="ltr"><code>Wiener</code></bdi> الثابت.
-3. **اكتمال المخرجات القابلة للتكرار:** جميع الأكواد المعيارية ([<bdi dir="ltr"><code>src/</code></bdi>](../src/)، [<bdi dir="ltr"><code>scripts/</code></bdi>](../scripts/))، والإعدادات المثبتة ([<bdi dir="ltr"><code>config.py</code></bdi>](../config.py))، والنوتبوك المنفّذ ([<bdi dir="ltr"><code>notebooks/LPBlur_Enhancement_Project.ipynb</code></bdi>](../notebooks/LPBlur_Enhancement_Project.ipynb))، والجداول ([<bdi dir="ltr"><code>outputs/tables/</code></bdi>](../outputs/tables/))، والرسوم البيانية ([<bdi dir="ltr"><code>outputs/figures/</code></bdi>](../outputs/figures/))، والتقارير ([<bdi dir="ltr"><code>docs/</code></bdi>](../docs/)) محقّقة ومتكاملة.
+3. **اكتمال المخرجات القابلة للتكرار:** جميع الأكواد المعيارية ([<bdi dir="ltr"><code>src/</code></bdi>](../src/)، [<bdi dir="ltr"><code>scripts/01..05</code></bdi>](../scripts/))، والإعدادات المثبتة ([<bdi dir="ltr"><code>config.py</code></bdi>](../config.py))، والنوتبوك المنفّذ ([<bdi dir="ltr"><code>notebooks/LPBlur_Enhancement_Project.ipynb</code></bdi>](../notebooks/LPBlur_Enhancement_Project.ipynb))، والجداول ([<bdi dir="ltr"><code>outputs/tables/</code></bdi>](../outputs/tables/))، والرسوم البيانية ([<bdi dir="ltr"><code>outputs/figures/</code></bdi>](../outputs/figures/))، والتقارير ([<bdi dir="ltr"><code>docs/</code></bdi>](../docs/)) محقّقة ومتكاملة.
+
+---
+
+## 9. المراجع (<bdi dir="ltr">References</bdi>)
+
+1. **Gong, H., et al. (2024).** *A Dataset and Model for Realistic License Plate Deblurring (LPBlur / LPDGAN).* Proceedings of the International Joint Conference on Artificial Intelligence (<bdi dir="ltr">IJCAI 2024</bdi>).
+2. **ITU-R Recommendation BT.601-7 (2011).** *Studio encoding parameters of digital television for standard 4:3 and wide-screen 16:9 aspect ratios.* International Telecommunication Union (Luminance weights <bdi dir="ltr"><code>Y = 0.299R + 0.587G + 0.114B</code></bdi>).
+3. **Gonzalez, R. C., &amp; Woods, R. E. (2018).** *Digital Image Processing* (4th ed.). Pearson — Chapters 3 &amp; 5 (Histogram Processing, Spatial Filtering, Unsharp Masking, Median &amp; Wiener Restoration), aligned with Course Lectures 3 &amp; 7 and Practical Sections 1–7 (<bdi dir="ltr">BFCAI</bdi>).
+4. **Zuiderveld, K. (1994).** *Contrast Limited Adaptive Histogram Equalization (CLAHE).* In P. S. Heckbert (Ed.), *Graphics Gems IV*, pp. 474–485. Academic Press.
+5. **Wang, Z., Bovik, A. C., Sheikh, H. R., &amp; Simoncelli, E. P. (2004).** *Image Quality Assessment: From Error Visibility to Structural Similarity.* IEEE Transactions on Image Processing, <bdi dir="ltr"><code>13(4), 600–612</code></bdi>.
+6. **RapidAI / RapidOCR (<bdi dir="ltr"><code>rapidocr-onnxruntime 1.2.3</code></bdi>).** Lightweight ONNX Runtime inference engine based on PaddleOCR PP-OCR recognition models (direct sequence mode, <bdi dir="ltr"><code>use_text_det=False</code></bdi>, <bdi dir="ltr"><code>use_angle_cls=False</code></bdi>).
 
 ---
 
